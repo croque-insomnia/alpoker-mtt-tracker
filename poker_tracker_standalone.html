@@ -1,0 +1,83 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ポーカー戦績トラッカー</title>
+<meta name="claude:search" content="ポーカー大会の戦績を日々追加して、累計収支・ROI・インマネ率・優勝回数・月別成績を自動集計するトラッカー。収支グラフと順位分布つき。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f7f5;--card:#fff;--fg:#14211b;--sub:#5d7268;--g:#0f9d6a;--r:#d1493f;--y:#c98a00;--line:#dfe8e3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1b17;--card:#182a24;--fg:#f2f5f3;--sub:#93aaa0;--g:#4fd69c;--r:#f07167;--y:#f4c95d;--line:#24382f}}
+:root[data-theme="dark"]{--bg:#0f1b17;--card:#182a24;--fg:#f2f5f3;--sub:#93aaa0;--g:#4fd69c;--r:#f07167;--y:#f4c95d;--line:#24382f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:22px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:13px}.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.k{background:var(--card);border-radius:12px;padding:10px 12px}
+.k b{display:block;font-size:22px}.k span{color:var(--sub);font-size:12px}
+form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end}label{font-size:12px;color:var(--sub);display:block}
+form>div{min-width:0}input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;min-height:40px}input,select{min-width:0;width:100%;padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
+button{padding:10px 16px;border:0;border-radius:9px;background:var(--g);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button.x{background:none;color:var(--sub);padding:2px 8px;font-weight:400}
+.sc{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:500}
+.pos{color:var(--g)}.neg{color:var(--r)}.bar{display:flex;align-items:center;gap:8px;margin:4px 0}.bar i{display:block;height:16px;border-radius:4px;background:var(--g)}.bar em{font-style:normal;width:36px;color:var(--sub)}
+#msg{font-size:12px;color:var(--sub);margin-top:6px}
+@media(max-width:560px){form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid{grid-template-columns:1fr 1fr}}
+</style></head><body><main>
+<h1>ポーカー戦績トラッカー</h1><div class="sub">大会の結果を入れるだけで、収支・ROI・インマネ率などを自動で集計します。1BI＝参加費1回分です。</div><div class="sub" id="range"></div>
+<div class="card"><h2>結果を追加</h2>
+<form id="f"><div><label>日付</label><input type="date" id="d" required></div>
+<div><label>エントリー</label><select id="e"><option value="1">1回</option><option value="2">2回（リエントリー）</option></select></div>
+<div><label>順位（インマネ外は空欄）</label><input type="number" id="rk" min="1" inputmode="numeric"></div>
+<div><label>賞金（なければ空欄）</label><input type="number" id="p" min="0" inputmode="numeric"></div>
+<button>追加</button></form><div id="msg"></div></div>
+<details class="card"><summary><b>設定・過去の記録をまとめて入力</b></summary>
+<div style="margin-top:10px"><label>参加費（1BIの金額。賞金も同じ単位で入力）</label><input type="number" id="B" min="1" value="10" style="max-width:160px"></div>
+<div style="margin-top:12px"><label>まとめて入力（1行に「日付,エントリー,順位,賞金」。インマネ外は順位と賞金を空欄に）</label>
+<textarea id="bulk" rows="4" placeholder="2026/09/04,2,4,51&#10;2026/09/05,1,," style="width:100%;padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit"></textarea>
+<button type="button" id="bb" style="margin-top:6px">取り込む</button></div></details>
+<div class="grid" id="kp"></div>
+<div class="card"><h2>累計収支の推移（BI）</h2><div id="ch"></div></div>
+<div class="card"><h2>順位の分布（インマネ）</h2><div id="rd"></div></div>
+<div class="card sc"><h2>月別の成績</h2><table id="mt"></table></div>
+<div class="card sc"><h2>最近の記録</h2><table id="rc"></table><div class="sub" style="margin-top:6px">追加した記録は×で削除できます。Rはリエントリーです。金額は「参加費の何倍か（BI）」で表示します。</div></div>
+</main><script>
+const SEED="";
+const seed=SEED.split(";").filter(Boolean).map((x,i)=>{const a=x.split(",");return{id:"s"+i,seed:1,d:"2026-"+a[0].slice(0,2)+"-"+a[0].slice(2),e:+a[1],rk:a[2]?+a[2]:null,p:+a[3]}});
+let added=[],col=null,B=10;try{B=+localStorage.getItem("poker_B")||10}catch(_){}
+const $=id=>document.getElementById(id),f1=v=>(v>=0?"+":"")+v.toFixed(1);
+$("d").value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function rows(){return seed.concat(added).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.seed?0:1)-(b.seed?0:1))}
+function render(){
+ const R=rows(),n=R.length;if(!n){$("range").textContent="まだ記録がありません。上のフォームから追加してください。";["kp","ch","rd","mt","rc"].forEach(i=>$(i).innerHTML="");return}
+ const E=R.reduce((s,r)=>s+r.e,0),P=R.reduce((s,r)=>s+r.p,0),net=(P-B*E)/B,roi=net/E;
+ const it=R.filter(r=>r.rk&&r.p>0||r.p>0),ft=R.filter(r=>r.p>0&&r.rk&&r.rk<=5),w=R.filter(r=>r.rk===1&&r.p>0),t3=R.filter(r=>r.p>0&&r.rk&&r.rk<=3);
+ $("range").textContent=R[0].d.replace(/-/g,"/")+" 〜 "+R[n-1].d.replace(/-/g,"/")+" ・ "+n+"大会 ・ "+E+"エントリー";
+ const K=[["累計収支",f1(net)+" BI",net>=0?"pos":"neg"],["ROI",(roi>=0?"+":"")+(roi*100).toFixed(1)+"%",roi>=0?"pos":"neg"],["優勝",w.length+"回",""],["インマネ率",(it.length/n*100).toFixed(1)+"%",""],["FT（5位以内）",ft.length+"回",""],["TOP3",t3.length+"回",""]];
+ $("kp").innerHTML=K.map(k=>'<div class="k"><span>'+k[0]+'</span><b class="'+k[2]+'">'+k[1]+"</b></div>").join("");
+ let c=0;const pts=R.map((r,i)=>(c+=r.p-B*r.e,[i,c/B,r]));pts.unshift([-1,0,null]);
+ const W=480,H=260,L=34,hi=Math.max(...pts.map(p=>p[1]),1),lo=Math.min(...pts.map(p=>p[1]),0),st=[1,2,5,10,20,25,50,100,200,500,1000].find(s=>(hi-lo)/s<=5)||1000,mx=Math.ceil(hi/st)*st,mn=lo>-0.25*st?0:Math.floor(lo/st)*st,X=i=>L+(i+1)/n*(W-L-6),Y=v=>10+(mx-v)/(mx-mn||1)*(H-26);
+ let g="";for(let v=mn;v<=mx+1e-9;v+=st){g+='<line x1="'+L+'" x2="'+W+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)"/><text x="0" y="'+(Y(v)+4)+'" font-size="12" fill="var(--sub)">'+Math.round(v)+"</text>"}
+ g+='<polyline fill="none" stroke="var(--g)" stroke-width="2.2" points="'+pts.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")+'"/>';
+ pts.forEach(p=>{if(p[2]&&p[2].rk===1&&p[2].p>0)g+='<text x="'+X(p[0])+'" y="'+(Y(p[1])-4)+'" font-size="17" fill="var(--y)" text-anchor="middle">★</text>'});
+ $("ch").innerHTML='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img" aria-label="累計収支の推移">'+g+"</svg>";
+ const cnt=[1,2,3,4,5].map(k=>R.filter(r=>r.p>0&&r.rk===k).length);cnt.push(R.filter(r=>r.p>0&&(!r.rk||r.rk>5)).length);const m=Math.max(...cnt,1);
+ $("rd").innerHTML=cnt.map((v,i)=>'<div class="bar"><em>'+(i<5?i+1+"位":"ITP")+'</em><i style="width:'+v/m*70+'%;'+(i==0?"background:var(--y)":"")+'"></i><span>'+v+"</span></div>").join("");
+ const M={};R.forEach(r=>{const k=r.d.slice(5,7)*1,o=M[k]||(M[k]={n:0,e:0,i:0,w:0,pf:0});o.n++;o.e+=r.e;o.i+=r.p>0;o.w+=r.rk===1&&r.p>0;o.pf+=r.p-B*r.e});
+ $("mt").innerHTML="<tr><th>月</th><th>大会</th><th>インマネ率</th><th>優勝</th><th>収支</th><th>ROI</th></tr>"+Object.keys(M).map(k=>{const o=M[k];return"<tr><td>"+k+"月</td><td>"+o.n+"</td><td>"+(o.i/o.n*100).toFixed(0)+'%</td><td>'+o.w+'</td><td class="'+(o.pf>=0?"pos":"neg")+'">'+f1(o.pf/B)+'</td><td class="'+(o.pf>=0?"pos":"neg")+'">'+(o.pf/(B*o.e)*100).toFixed(0)+"%</td></tr>"}).join("");
+ $("rc").innerHTML="<tr><th>日付</th><th>順位</th><th>賞金</th><th>収支</th><th></th></tr>"+R.slice(-10).reverse().map(r=>{const d=(r.p-B*r.e)/10;return"<tr><td>"+r.d.slice(5).replace("-","/")+(r.e>1?" R":"")+"</td><td>"+(r.p>0?r.rk||"ITM":"–")+"</td><td>"+(r.p>0?r.p:"")+'</td><td class="'+(d>=0?"pos":"neg")+'">'+f1(d)+"</td><td>"+(r.seed?"":'<button class="x" data-id="'+r.id+'" aria-label="削除">×</button>')+"</td></tr>"}).join("");
+}
+$("rc").addEventListener("click",async e=>{const id=e.target.dataset&&e.target.dataset.id;if(!id)return;added=added.filter(r=>r.id!==id);store();try{col&&await col.doc(id).delete()}catch(_){}render()});
+async function save(o){try{if(col){const r=await col.add(o);o.id=r.id}else throw 0}catch(_){o.id="local"+Date.now()+Math.random().toString(36).slice(2,6);added.push(o);store();return col?"保存に失敗したため、このブラウザにだけ保存しました。":"このブラウザにだけ保存されています。"}
+ if(!added.find(r=>r.id===o.id))added.push(o);return"追加しました。"}
+$("f").addEventListener("submit",async e=>{e.preventDefault();
+ const rk=$("rk").value?+$("rk").value:null,p=$("p").value?+$("p").value:0;
+ if(rk&&!p){$("msg").textContent="順位を入れた場合は賞金も入力してください（インマネ外なら両方空欄）。";return}
+ $("msg").textContent=await save({d:$("d").value,e:+$("e").value,rk,p});$("rk").value=$("p").value="";render()});
+$("bb").addEventListener("click",async()=>{let ok=0,ng=0;for(const ln of $("bulk").value.split("\n")){if(!ln.trim())continue;const a=ln.split(",").map(x=>x.trim()),m=a[0].match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/),e=+a[1],rk=a[2]?+a[2]:null,p=a[3]?+a[3]:0;
+ if(!m||!(e==1||e==2)||(rk&&!p)||isNaN(rk)||isNaN(p)){ng++;continue}
+ await save({d:m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0"),e,rk,p});ok++}
+ $("bulk").value="";$("msg").textContent=ok+"件を取り込みました"+(ng?"（形式が違う"+ng+"行は飛ばしました）":"");render()});
+$("B").value=B;$("B").addEventListener("change",async()=>{B=+$("B").value||10;try{localStorage.setItem("poker_B",B)}catch(_){}try{col&&await col.doc("cfg").set({cfg:1,B})}catch(_){}render()});
+function store(){try{localStorage.setItem("poker_added",JSON.stringify(added.filter(r=>r.id.startsWith("local"))))}catch(_){}}
+try{added=JSON.parse(localStorage.getItem("poker_added")||"[]")}catch(_){}
+render();
+(async()=>{try{const u=await claude.use("user"),db=await claude.use("db");if(!u||!db)return;const id=await u.id();if(!id)return;col=db.collection("data/users/"+id);
+ const t=setTimeout(()=>{},1e4);col.onSnapshot(s=>{clearTimeout(t);const loc=added.filter(r=>r.id.startsWith("local"));const all=s.docs.map(d=>({id:d.id,...d.data()})),c=all.find(r=>r.cfg);if(c&&c.B){B=+c.B;$("B").value=B}added=all.filter(r=>!r.cfg).concat(loc);render()},()=>{})}catch(_){}})();
+</script></body></html>
